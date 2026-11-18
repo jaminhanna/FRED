@@ -292,9 +292,11 @@ do
     # Optionally exclude the first 300 frames
     # from consideration
 
-    if test $ignore
+    if test $ignore = true
     then
       tail -n +301
+    else
+      tail -n +1
     fi |    
 
     # Prepend a random number to each line
