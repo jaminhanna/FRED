@@ -1,6 +1,4 @@
-# set -x
-
-if test $# -lt 7
+if test $# -lt 9
 then
   echo \
     usage: \
@@ -9,11 +7,15 @@ then
     new_dataset_name \
     new_dataset_parent_dir \
     num_images_per_sequence \
+    ignore_first_frames \
     crop \
     seed \
-    threads 1>&2
+    threads \
+    debug 1>&2
   exit 1
 fi
+
+# This should be the location of my FRED repo
 
 if test ! -d "$1"
 then
@@ -23,6 +25,9 @@ else
   fred="$1"
 fi
 
+# This should be the name of the dataset you
+# are making
+
 if test "$2" = ""
 then
   echo error: empty string given for new dataset name 1>&2
@@ -30,6 +35,9 @@ then
 else
   name="$2"
 fi
+
+# This should be the name of the directory where
+# you want to put the dataset you are making
 
 if test ! -d "$3"
 then
@@ -57,6 +65,13 @@ else
   fi
 fi
 
+# This is the number of images from each video
+# that you want to include in your dataset. If
+# you want to include every image, then you can
+# specify a number like 10,000, which is higher
+# than the greatest number of frames for any
+# particular video
+
 if test "$4" -lt 0
 then
   echo error: bad number of images per sequence: $4 1>&2
@@ -65,38 +80,91 @@ else
   s=$4
 fi
 
+# The first frames of many of the videos seem to have
+# a phone in the way. This argument is for determining
+# whether or not you'd like to ignore the first 300
+# frames, which should ensure that none of those frames
+# get put into the dataset you're creating
+
 case "$5" in
-true) crop=true ;;
-false) crop=false ;;
-*) echo error: crop should be \"true\" or \"false\" 1>&2
+true) ignore=true ;;
+false) ignore=false ;;
+*) echo \
+     error: \
+     ignore_first_frames should be \"true\" or \"false\" 1>&2
    exit 7 ;;
 esac
 
-if ! echo "$6" | awk '{
-                   if ($0 !~ /^[0-9][0-9]*$/) {
-                     exit 1
-                   }
-                 }'
-then
-  echo error: bad seed: "$6" 1>&2
-  exit 8
-else
-  seed=$6
-fi
 
-if test "$7" -lt 1
-then
-  echo error: bad number of threads: $7 1>&2
-  exit 9
-else
-  np=0
-  threads=$7
-fi
+# Cropping is for TinyissimoYOLO. We crop in the
+# center. The cropped images have resolution 288 x 512.
+# Annotations whose center coordinates lie outside of
+# this region are discarded
+
+case "$6" in
+true) crop=true ;;
+false) crop=false ;;
+*) echo error: crop should be \"true\" or \"false\" 1>&2
+   exit 8 ;;
+esac
+
+# We use ImageMagick to do the cropping. On a
+# cluster running Slurm that has ImageMagick like the
+# one here at UT, we just need to do a "module load."
+# If you're on a machine that's not running Slurm,
+# then you'll need to comment out these four lines,
+# and just make sure that you can run the "magick"
+# command, as is done below
 
 if test $crop = true
 then
   module load imagemagick
 fi
+
+# Here we just try to make sure the seed
+# is a nonnegative integer
+
+if ! echo "$7" | awk '{
+                   if ($0 !~ /^[0-9][0-9]*$/) {
+                     exit 1
+                   }
+                 }'
+then
+  echo error: bad seed: "$7" 1>&2
+  exit 9
+else
+  seed=$7
+fi
+
+# The more threads the better. The script takes
+# close to an hour and a half when using every
+# image in the dataset and working with 48 threads
+
+if test "$8" -lt 1
+then
+  echo error: bad number of threads: $8 1>&2
+  exit 10
+else
+  np=0
+  threads=$8
+fi
+
+# This just lets you step through the commands
+# being invoked by the script
+
+case "$9" in
+true) debug=true ;;
+false) debug=false ;;
+*) echo error: debug should be \"true\" or \"false\" 1>&2
+   exit 11 ;;
+esac
+
+if test $debug = true
+then
+  set -x
+fi
+
+# This is where the files live
 
 part=https://huggingface.co/datasets
 part=$part/GabrieleMagrini/FRED/resolve/main
@@ -105,6 +173,8 @@ cd "$fred"
 
 for i in train test
 do
+
+  # For each sequence (video)
 
   while read j
   do
@@ -117,12 +187,80 @@ do
     # Download a sequence and unzip it
 
     ( cd "$dir"/$i
+
     url=$part/$i/$j.zip
-    while ! wget -q $url
+
+    while :
     do
-      echo wget -q $url failed, trying again
-      sleep 60
+
+      # This is where we do the download
+
+      wget -q $url &
+
+      pid=$!
+
+      sleep 300
+
+      # If the download is still going, give
+      # it five more minutes
+
+      if kill -0 $pid 2> /dev/null
+      then
+
+        sleep 300
+
+        # If the download is still going,
+        # kill it, and try it again
+
+        if kill -0 $pid 2> /dev/null
+        then
+
+          kill $pid 2> /dev/null
+          wait $pid 2> /dev/null
+
+        # Otherwise the download completed
+
+        else
+
+          wait $pid 2> /dev/null
+
+          status=$?
+
+          # If the download was successful, then
+          # we're done
+
+          if test $status -eq 0
+          then
+            break
+          fi
+        fi
+
+      # Otherwise the download completed
+
+      else
+
+        wait $pid 2> /dev/null
+
+        status=$?
+
+        # If the download was successful, then
+        # we're done
+
+        if test $status -eq 0
+        then
+          break
+        fi
+      fi
+
+      # If we're here, then we're going to retry
+      # the download
+
+      rm -rf $j.zip
+
     done
+
+    # Unzip it
+
     unzip $j.zip > /dev/null
     rm $j.zip )
 
@@ -151,6 +289,14 @@ do
          s/.png/ .png/' |
     sort -n -k 2 | sed 's/ //g' | cat -n |
 
+    # Optionally exclude the first 300 frames
+    # from consideration
+
+    if test $ignore
+    then
+      tail -n +301
+    fi |    
+
     # Prepend a random number to each line
 
     awk \
@@ -176,11 +322,16 @@ do
 
       if test $crop = true
       then
+
+        # This says the cropped image starts at pixel
+        # (384, 216) and has resolution 288 x 512
+
         magick \
           "$dir"/$i/$j/Event/Frames/$df \
-          -crop 256x256+512+232 \
+          -crop 288x512+384+216 \
           +repage \
           "$dir"/event/images/$i/$j/$df
+
       else
         mv \
           "$dir"/$i/$j/Event/Frames/$df \
@@ -213,9 +364,15 @@ do
       awk \
         -v lf=$df \
         -v labels="$dir"/event/labels/$i/$j \
+        -v debug=$debug \
       'BEGIN {
         sub(/png/, "txt", lf)
-        cmd = "echo '\''a\n"
+        if (debug == "true") {
+          cmd = "set -x\n"
+        } else {
+          cmd = ""
+        }
+        cmd = cmd "echo '\''a\n"
         while (getline) {
           label = $7
           for (i = 8; i <= NF; i++) {
@@ -240,6 +397,10 @@ do
         }
         cmd = cmd ".\n"
         cmd = cmd "w " labels "/" lf "'\'' | ed -s"
+        if (debug == "true") {
+          cmd = cmd "\n"
+          cmd = cmd "set +x"
+        }
         system(cmd)
       }'
 
@@ -257,15 +418,15 @@ do
           y = $3 * 719
           w = $4 * 1279
           h = $5 * 719
-          if (x > 767 || x < 512 || y > 487 || y < 232) next
-          xmin = x - w / 2 - 512
-          ymin = y - h / 2 - 232
-          xmax = x + w / 2 - 512
-          ymax = y + h / 2 - 232
-          x = (xmin + (xmax - xmin) / 2) / 255
-          y = (ymin + (ymax - ymin) / 2) / 255
-          w = (xmax - xmin) / 255
-          h = (ymax - ymin) / 255
+          if (x > 895 || x < 384 || y > 504 || y < 216) next
+          xmin = x - w / 2 - 384
+          ymin = y - h / 2 - 216
+          xmax = x + w / 2 - 384
+          ymax = y + h / 2 - 216
+          x = (xmin + (xmax - xmin) / 2) / 511
+          y = (ymin + (ymax - ymin) / 2) / 287
+          w = (xmax - xmin) / 511
+          h = (ymax - ymin) / 287
           printf("%s %f %f %f %f\n", $1, $2, $3, $4, $5)
         }
 
@@ -274,13 +435,14 @@ do
             printf(".\n")
             printf("w\n")
           }
-        }' "$dir"/$i/$j/Event/Frames/$lf |
-        ed -s "$dir"/$i/$j/Event/Frames/$lf
+        }' "$dir"/event/labels/$i/$j/$lf |
+        ed -s "$dir"/event/labels/$i/$j/$lf
       fi
 
     done
 
-    # We're done with the downloaded directory
+    # We're done with the downloaded directory,
+    # so we delete it
 
     ( cd "$dir"/$i ; rm -rf $j ) ) &
 
@@ -299,4 +461,7 @@ done
 
 wait
 
-# set +x
+if test $debug = true
+then
+  set +x
+fi
