@@ -423,10 +423,10 @@ do
           ymin = y - h / 2 - 216
           xmax = x + w / 2 - 384
           ymax = y + h / 2 - 216
-          x = (xmin + (xmax - xmin) / 2) / 511
-          y = (ymin + (ymax - ymin) / 2) / 287
-          w = (xmax - xmin) / 511
-          h = (ymax - ymin) / 287
+          x = (xmin + (xmax - xmin + 1) / 2) / 512
+          y = (ymin + (ymax - ymin + 1) / 2) / 288
+          w = (xmax - xmin + 1) / 512
+          h = (ymax - ymin + 1) / 288
           printf("%s %f %f %f %f\n", $1, $2, $3, $4, $5)
         }
 
