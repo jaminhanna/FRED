@@ -1,3 +1,13 @@
+#!/bin/sh
+#SBATCH --account=ACF-UTK0011
+#SBATCH --partition=short
+#SBATCH --qos=short
+#SBATCH --nodes=1
+#SBATCH --ntasks=48
+#SBATCH --time=03:00:00
+#SBATCH --output=/dev/null
+#SBATCH --error=/dev/null
+
 if test $# -lt 9
 then
   echo \
@@ -296,7 +306,7 @@ do
     then
       tail -n +301
     else
-      tail -n +1
+      tee /dev/null
     fi |    
 
     # Prepend a random number to each line
