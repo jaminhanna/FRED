@@ -481,6 +481,8 @@ done
 
 wait
 
+rm -rf "$dir"/train "$dir"/test
+
 if test $debug = true
 then
   set +x
