@@ -340,7 +340,7 @@ do
 
         magick \
           "$dir"/$i/$j/Event/Frames/$df \
-          -crop 288x512+384+216 \
+          -crop 512x288+384+216 \
           +repage \
           "$dir"/event/images/$i/$j/$df
 
@@ -401,6 +401,10 @@ do
           } else if (label ~ /DJI Tello EDU/) {
             cmd = cmd 4
           }
+          if ($2 < 0) $2 = 0
+          if ($3 < 0) $3 = 0
+          if ($4 > 1280) $4 = 1280
+          if ($5 > 720) $5 = 720
           cmd = cmd " " ($2 + ($4 - $2) / 2) / 1280
           cmd = cmd " " ($3 + ($5 - $3) / 2) / 720
           cmd = cmd " " ($4 - $2) / 1280
@@ -426,20 +430,24 @@ do
       then
         awk '{
           if (NR == 1) printf(",c\n")
-          x = $2 * 1279
-          y = $3 * 719
-          w = $4 * 1279
-          h = $5 * 719
-          if (x > 895 || x < 384 || y > 504 || y < 216) next
+          x = $2 * 1280
+          y = $3 * 720
+          w = $4 * 1280
+          h = $5 * 720
+          if (x < 384 || x >= 896 || y < 216 || y >= 504) next
           xmin = x - w / 2 - 384
           ymin = y - h / 2 - 216
           xmax = x + w / 2 - 384
           ymax = y + h / 2 - 216
-          x = (xmin + (xmax - xmin + 1) / 2) / 512
-          y = (ymin + (ymax - ymin + 1) / 2) / 288
-          w = (xmax - xmin + 1) / 512
-          h = (ymax - ymin + 1) / 288
-          printf("%s %f %f %f %f\n", $1, $2, $3, $4, $5)
+          if (xmin < 0) xmin = 0
+          if (ymin < 0) ymin = 0
+          if (xmax > 512) xmax = 512
+          if (ymax > 288) ymax = 288
+          x = (xmin + (xmax - xmin) / 2) / 512
+          y = (ymin + (ymax - ymin) / 2) / 288
+          w = (xmax - xmin) / 512
+          h = (ymax - ymin) / 288
+          printf("%s %f %f %f %f\n", $1, x, y, w, h)
         }
 
         END {
