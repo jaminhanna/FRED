@@ -6,12 +6,14 @@
 
 # Make sure an argument was given
 
-if test $# -ne 1
+if test $# -ne 3
 then
   echo \
     usage: \
     sh create_json_labels.sh \
-    fred_dir 1>&2
+    fred_dir \
+    threads \
+    debug 1>&2
   exit 1
 fi
 
@@ -25,7 +27,34 @@ then
   exit 2 
 fi
 
+# Sanity check the number of threads
+
+if test $2 -lt 1
+then
+  echo error: bad number of threads: $2 1>&2
+  exit 3
+fi
+
+threads=$2
+
+# This just lets you step through the commands
+# being invoked by the script
+
+case "$3" in
+true) debug=true ;;
+false) debug=false ;;
+*) echo error: debug should be \"true\" or \"false\" 1>&2
+   exit 4 ;;
+esac
+
+if test $debug = true
+then
+  set -x
+fi
+
 # Iterate over all the label files in FRED
+
+np=0
 
 fred=$1
 
@@ -35,7 +64,7 @@ do
   # We use awk to construct an ed command
   # which creates the JSON label file
 
-  awk 'BEGIN {
+  ( awk 'BEGIN {
 
     cmd = "echo '\''a\n"
 
@@ -100,11 +129,26 @@ do
 
     # Run the command
 
-    # system(cmd)
-    print cmd
+    system(cmd)
+    # print cmd
 
-  }' $lf
+  }' $lf ) &
 
-  break
+  # break
+
+  np=$((np+1))
+
+  if test $np -eq $threads
+  then
+    wait
+    np=0
+  fi
 
 done
+
+wait
+
+if test $debug = true
+then
+  set +x
+fi
