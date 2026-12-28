@@ -386,21 +386,22 @@ do
         }
         cmd = cmd "echo '\''a\n"
         while (getline) {
-          label = $7
-          for (i = 8; i <= NF; i++) {
-            label = label " " $i
-          }
-          if (label ~ /Betafpv air75/) {
-            cmd = cmd 0
-          } else if (label ~ /DarwinFPV cineape20/) {
-            cmd = cmd 1
-          } else if (label ~ /DJI Mini 2/) {
-            cmd = cmd 2
-          } else if (label ~ /DJI Mini 3/) {
-            cmd = cmd 3
-          } else if (label ~ /DJI Tello EDU/) {
-            cmd = cmd 4
-          }
+          # label = $7
+          # for (i = 8; i <= NF; i++) {
+          #   label = label " " $i
+          # }
+          # if (label ~ /Betafpv air75/) {
+          #   cmd = cmd 0
+          # } else if (label ~ /DarwinFPV cineape20/) {
+          #   cmd = cmd 1
+          # } else if (label ~ /DJI Mini 2/) {
+          #   cmd = cmd 2
+          # } else if (label ~ /DJI Mini 3/) {
+          #   cmd = cmd 3
+          # } else if (label ~ /DJI Tello EDU/) {
+          #   cmd = cmd 4
+          # }
+          cmd = cmd 0
           if ($2 < 0) $2 = 0
           if ($3 < 0) $3 = 0
           if ($4 > 1280) $4 = 1280

@@ -48,12 +48,9 @@ threads="$3"
 name=`echo "$dir" | sed 's/.*\///'`
 
 mkdir \
-  "$dest"/"$name" \
-  "$dest"/"$name"/event \
-  "$dest"/"$name"/event/images \
+  -p \
   "$dest"/"$name"/event/images/train \
   "$dest"/"$name"/event/images/test \
-  "$dest"/"$name"/event/labels \
   "$dest"/"$name"/event/labels/train \
   "$dest"/"$name"/event/labels/test
 
